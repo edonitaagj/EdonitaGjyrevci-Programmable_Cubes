@@ -117,3 +117,29 @@ Verifikuar me fitness-in zyrtar.
   që mbyllin vende në brendësi të formës.
 
 **Hapi tjetër:** ILS, që heq kube të vendosur dhe e rindërton pjesën.
+
+##  Iterated Local Search
+
+`python -m tests.test_ils` — të gjitha testet kaluan.
+`python main.py ils all` — të verifikuara me fitness-in zyrtar.
+
+| Problemi   | Nisi nga (lookahead) | Pas ILS-it  | Fitness | Komanda | Prova të pranuara | Koha  |
+|------------|----------------------|-------------|---------|---------|-------------------|-------|
+| ISS        | 145 kube             | 148 / 148   | -0.9858 | 651     | 2 nga 3           | 4 s   |
+| JWST       | 591 kube             | 607 / 643   | -0.9087 | 4055    | 16 nga 251        | 408 s |
+| Enterprise | 1405 kube            | 1434 / 1472 | -0.9542 | 8550    | 26 nga 276        | 593 s |
+
+**Si punon:** nis nga zgjidhja e lookahead-it; hap një derë (largon një kub të
+vendosur pranë një vendi të pambushur), riparon me rregullat e lookahead-it,
+dhe e mban ndryshimin vetëm nëse fitness-i përmirësohet. Përndryshe kthehet prapa.
+
+**Vëzhgime:**
+- Në ISS, 3 prova mjaftuan për 148 kube; lookahead-it iu deshën 40 rinisje.
+- Fitness-i i ISS-it është pak nën lookahead-in me rinisje (-0.9858 kundrejt
+  -0.9866), sepse përdor 34 komanda më shumë.
+- Kostoja në komanda është e lartë: në JWST rreth 60 komanda për çdo kub të fituar.
+- Asnjë nga kubet e mbetur në JWST dhe Enterprise nuk është "urë": vendet e tyre
+  mbeten të paarritshme edhe pasi hapet një derë me një ose dy kube.
+- Vetëm 6% (JWST) dhe 9% (Enterprise) e provave u pranuan.
+
+**Hapi tjetër:** bfs_refinement, për të ulur numrin e komandave.

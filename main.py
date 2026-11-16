@@ -4,6 +4,7 @@ Përdorimi (nga rrënja e projektit):
     python main.py greedy ISS
     python main.py lookahead all
     python main.py lookahead ISS --seeds 20
+    python main.py ils all
 """
 import argparse
 import json
@@ -24,6 +25,9 @@ def get_algorithm(name):
     if name == "lookahead":
         from src.algorithms.lookahead import lookahead
         return lookahead
+    if name == "ils":
+        from src.algorithms.iterated_local_search import iterated_local_search
+        return iterated_local_search
     raise SystemExit(f"Algoritëm i panjohur: {name}")
 
 
@@ -64,7 +68,9 @@ def run(algorithm, problem, seeds=0):
     print(f"{problem:10s} {algorithm}: fitness {official:.4f} | "
           f"{correct}/{setup['num_cubes']} kube të sakta | {cmds} komanda | {secs:.1f} s"
           + (f" | {stats['unplaced_blocked']} nga {stats['unplaced']} të pavendosurit janë 'ura'"
-             if "unplaced" in stats else ""))
+             if "unplaced" in stats else "")
+          + (f" | nisi nga {stats['start_correct']} kube, {stats['accepted']} nga {stats['trials']} prova u pranuan"
+             if "trials" in stats else ""))
     print(f"           ruajtur te {os.path.relpath(out)}")
 
 
