@@ -2,7 +2,8 @@
 
 Përdorimi (nga rrënja e projektit):
     python main.py greedy ISS
-    python main.py greedy all
+    python main.py lookahead all
+    python main.py lookahead ISS --seeds 20
 """
 import argparse
 import json
@@ -20,14 +21,28 @@ def get_algorithm(name):
     if name == "greedy":
         from src.algorithms.greedy import greedy
         return greedy
+    if name == "lookahead":
+        from src.algorithms.lookahead import lookahead
+        return lookahead
     raise SystemExit(f"Algoritëm i panjohur: {name}")
 
 
-def run(algorithm, problem):
+def run(algorithm, problem, seeds=0):
     data, setup = load_problem(problem), get_setup(problem)
-    stats = {}
+    solve = get_algorithm(algorithm)
     started = time.perf_counter()
-    moves = get_algorithm(algorithm)(data, setup["max_cmds"], stats=stats)
+    stats = {}
+    moves = solve(data, setup["max_cmds"], stats=stats)
+    best_seed = None
+    # Rinisje me barazime të rastësishme: mbahet zgjidhja me fitness-in më të mirë
+    for seed in range(seeds):
+        st = {}
+        candidate = solve(data, setup["max_cmds"], stats=st, seed=seed)
+        better = (fitness_value(st["correct"], st["cmds"], setup)
+                  < fitness_value(stats["correct"], stats["cmds"], setup))
+        print(f"  seed {seed}: {st['correct']} kube, {st['cmds']} komanda" + ("  <- më i miri deri tani" if better else ""))
+        if better:
+            moves, stats, best_seed = candidate, st, seed
     secs = time.perf_counter() - started
     moves = compact(moves, data["init_pos"])
 
@@ -45,7 +60,7 @@ def run(algorithm, problem):
     with open(out, "w") as f:
         json.dump({"problem": problem, "algorithm": algorithm, "fitness": official,
                    "correct": correct, "num_cubes": setup["num_cubes"], "cmds": cmds,
-                   "seconds": round(secs, 2), "moves": moves}, f)
+                   "seconds": round(secs, 2), "seed": best_seed, "moves": moves}, f)
     print(f"{problem:10s} {algorithm}: fitness {official:.4f} | "
           f"{correct}/{setup['num_cubes']} kube të sakta | {cmds} komanda | {secs:.1f} s"
           + (f" | {stats['unplaced_blocked']} nga {stats['unplaced']} të pavendosurit janë 'ura'"
@@ -57,6 +72,8 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("algorithm")
     ap.add_argument("problem", help="ISS, JWST, Enterprise ose all")
+    ap.add_argument("--seeds", type=int, default=0,
+                    help="sa rinisje të rastësishme të provohen (vetëm për algoritmet që pranojnë seed)")
     args = ap.parse_args()
     for p in (PROBLEM_NAMES if args.problem == "all" else [args.problem]):
-        run(args.algorithm, p)
+        run(args.algorithm, p, args.seeds)

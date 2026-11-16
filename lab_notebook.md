@@ -62,3 +62,30 @@ Të gjitha testet kaluan.
   ("ura"): nuk guxojnë të lëvizin sepse do ta ndanin strukturën.
 - Pjesa tjetër nuk e arrin dot asnjë vend të lirë të tipit të vet.
 - JWST del më dobët se dy të tjerat.
+
+##  Lookahead
+
+`python main.py lookahead <problemi>` — të verifikuara me fitness-in zyrtar.
+
+| Problemi          | Greedy  | Lookahead | Kube të sakta | Komanda | Koha    |
+|-------------------|---------|-----------|---------------|---------|---------|
+| ISS (30 rinisje)  | -0.8097 | -0.9812   | 147 / 148     | 500     | 109 s   |
+| JWST              | -0.6368 | -0.8179   | 558 / 643     | 2531    | 254 s   |
+| Enterprise        | -0.7505 | -0.9026   | 1371 / 1472   | 5879    | 1518 s  |
+
+**Çka u zbulua:** urat ishin pasojë, jo shkak. Shkaqet e vërteta:
+- vende të synuara që mbylleshin nga kubet përreth para se të mbusheshin;
+- kube "zaptues" (mbi një vend të tipit tjetër) që muroseshin brenda.
+
+**Çka shton lookahead mbi greedy:**
+1. roja kundër mbylljes: refuzon vendosjet që mbyllin një vend tjetër;
+2. parkimi i kubeve që s'kanë ku të shkojnë;
+3. vendosja e detyruar kur gjithçka tjetër dështon.
+
+**Rinisjet në ISS (30 seed-e):** nga 136 deri në 147 kube të sakta.
+Rezultati varet shumë nga zgjedhja kur dy kube kanë rrugë të barabartë.
+
+**Probleme të hapura:**
+- JWST është më i dobëti (85 kube pa vend).
+- Enterprise zgjat 25 minuta për një ekzekutim, shumë për rinisje.
+- Lookahead përdor më shumë komanda se greedy (parkimet).
