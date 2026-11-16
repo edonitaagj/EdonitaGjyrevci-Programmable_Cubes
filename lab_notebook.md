@@ -89,3 +89,31 @@ Rezultati varet shumë nga zgjedhja kur dy kube kanë rrugë të barabartë.
 - JWST është më i dobëti (85 kube pa vend).
 - Enterprise zgjat 25 minuta për një ekzekutim, shumë për rinisje.
 - Lookahead përdor më shumë komanda se greedy (parkimet).
+##  Lookahead, versioni 2
+
+Verifikuar me fitness-in zyrtar.
+
+| Problemi         | Versioni 1 | Versioni 2 | Kube të sakta | Komanda | Koha  |
+|------------------|------------|------------|---------------|---------|-------|
+| ISS (40 seed-e)  | -0.9812    | -0.9866    | 148 / 148     | 617     | 209 s |
+| JWST (8 seed-e)  | -0.8179    | -0.8891    | 595 / 643     | 3119    | 330 s |
+| Enterprise       | -0.9026    | -0.9312    | 1405 / 1472   | 6809    | 95 s  |
+
+**Ndryshimet:**
+1. Klasa Surface te pathfinding.py: kujtesë për lëvizjet, fshihet vetëm rreth
+   kubit që lëvizi. Rezultate identike, Enterprise nga 25 minuta në 95 sekonda.
+2. Vendi më i ngushtë së pari ("më i kufizuari i pari"): vendet renditen sipas
+   numrit të hyrjeve dhe mbushet së pari ai me më së paku.
+
+**Shpërndarja e rinisjeve:**
+- ISS, 40 seed-e: nga 144 deri në 148 kube; 3 nga 40 arritën 148.
+- JWST, 8 seed-e: nga 578 deri në 595 kube.
+
+**Vëzhgime:**
+- Roja "e saktë" (a arrihet vendi nga jashtë strukturës) doli më keq se roja
+  lokale: më së shumti 145 kube në ISS. Shkaku ende i panjohur.
+- Komandat u shtuan (ISS: 617 kundrejt 500), sepse kubi nuk merret më nga më i afërti.
+- Kubet e mbetura në JWST dhe Enterprise vijnë nga vendosjet e detyruara,
+  që mbyllin vende në brendësi të formës.
+
+**Hapi tjetër:** ILS, që heq kube të vendosur dhe e rindërton pjesën.

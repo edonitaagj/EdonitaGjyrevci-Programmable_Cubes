@@ -1,4 +1,4 @@
-"""Testet e fazës 2 (lidhshmëria dhe rrugët). Ekzekutimi behet nga rrënja e projektit:
+"""Testet e fazës 2 (lidhshmëria dhe rrugët). Ekzekuto nga rrënja e projektit:
     python -m tests.test_phase2"""
 import random
 import time
@@ -8,7 +8,7 @@ import numpy as np
 from src.config import PROBLEM_NAMES
 from src.connectivity import articulation_points, is_connected, movable_cubes
 from src.data_loader import load_problem
-from src.pathfinding import (as_moves, next_positions, occupied_without,
+from src.pathfinding import (Surface, as_moves, next_positions, occupied_without,
                              path_to_nearest, reachable, shortest_path)
 from src.simulator import Simulator
 
@@ -89,6 +89,31 @@ def test_nearest_goal():
     goal, cmds = path_to_nearest(start, goals, occ)
     assert len(cmds) == min(dist[g] for g in goals) == dist[goal]
     assert shortest_path(start, (999, 999, 999), occ) is None  # cak i paarritshëm
+
+
+
+def test_surface_cache_equals_plain_bfs():
+    """Surface (me kujtesë) jep të njëjtat distanca si BFS-ja e thjeshtë, edhe pasi lëvizin kube."""
+    d, _ = setup("ISS")
+    cells = [tuple(int(v) for v in p) for p in d["init_pos"]]
+    surface = Surface(cells)
+    rng = random.Random(3)
+    moved = 0
+    for _ in range(40):
+        cube = rng.choice(movable_cubes(cells))
+        start, occ = occupied_without(cells, cube)
+        plain = reachable(start, occ)
+        with surface.modified(removed=(start,)):
+            cached = surface.bfs(start)[0]
+        assert cached == plain
+        assert surface.occupied == set(cells)                 # ndryshimi i përkohshëm u kthye
+        far = [q for q, dist in plain.items() if dist > 0]
+        if far:                                               # zhvendose kubin dhe vazhdo
+            goal = rng.choice(sorted(far))
+            surface.move_cube(start, goal)
+            cells[cube] = goal
+            moved += 1
+    print(f"  40 BFS të krahasuara, {moved} kube të zhvendosur ndërkohë")
 
 
 if __name__ == "__main__":
