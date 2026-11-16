@@ -1,4 +1,4 @@
-## 15.11.2026 — Faza 1: baza e projektit perfundoi 
+## Faza 1: baza e projektit perfundoi 
 
 **Çka u bë:** ngarkimi i të dhënave, zarfi rreth simulatorit të ESA-s,
 formati i kromozomit, fitness-i i llogaritur vetë, caktimi kub -> vend
@@ -22,7 +22,7 @@ formati i kromozomit, fitness-i i llogaritur vetë, caktimi kub -> vend
 **Hapi tjetër:** pikat e artikulimit (connectivity.py) dhe BFS për një kub
 (pathfinding.py).
 
-## 17.11.2026 - Faza 2 perfundoi
+## Faza 2 perfundoi
 
 **Çka u bë:** ne kete faze kemi bere gjetjen e rruges me te shkurter per nje kub, me kubet tjera te palevizura ne skripten pathfinding.py, si dhe kemi gjetur se cilat kube mund te levizin permes skriptes connectivity.py
 
@@ -46,3 +46,19 @@ test_nearest_goal
 Të gjitha testet kaluan.
 
 **Hapi tjetër:** krijimi i algortimit greedy dhe testimi se sa efikas ky algoritem eshte.
+
+### Greedy konstruktiv
+`python main.py greedy all` — të verifikuara me fitness-in zyrtar.
+
+| Problemi   | Fitness | Kube të sakta | Komanda | Koha   | Të pavendosur | Prej tyre "ura" |
+|------------|---------|---------------|---------|--------|---------------|-----------------|
+| ISS        | -0.8097 | 125 / 148     | 358     | 6.5 s  | 23            | 16              |
+| JWST       | -0.6368 | 465 / 643     | 1512    | 14.9 s | 178           | 118             |
+| Enterprise | -0.7505 | 1195 / 1472   | 3931    | 69.4 s | 277           | 185             |
+
+**Vëzhgime:**
+- Greedy zgjedh gjithmonë kubin me rrugën më të shkurtër deri te një vend i lirë.
+- Rreth dy të tretat e kubeve që mbeten pa u vendosur janë pika artikulimi
+  ("ura"): nuk guxojnë të lëvizin sepse do ta ndanin strukturën.
+- Pjesa tjetër nuk e arrin dot asnjë vend të lirë të tipit të vet.
+- JWST del më dobët se dy të tjerat.
