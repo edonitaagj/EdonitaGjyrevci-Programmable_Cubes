@@ -1,0 +1,99 @@
+"""Testet e fazës 2 (lidhshmëria dhe rrugët). Ekzekutimi behet nga rrënja e projektit:
+    python -m tests.test_phase2"""
+import random
+import time
+
+import numpy as np
+
+from src.config import PROBLEM_NAMES
+from src.connectivity import articulation_points, is_connected, movable_cubes
+from src.data_loader import load_problem
+from src.pathfinding import (as_moves, next_positions, occupied_without,
+                             path_to_nearest, reachable, shortest_path)
+from src.simulator import Simulator
+
+_cache = {}
+
+
+def setup(name):
+    if name not in _cache:
+        d = load_problem(name)
+        _cache[name] = (d, Simulator(d["init_pos"]))
+    return _cache[name]
+
+
+def test_articulation_equals_esa():
+    """Tarjan-i ynë pajtohet me kontrollin e ESA-s për ÇDO kub, në të tri problemet."""
+    for name in PROBLEM_NAMES:
+        d, sim = setup(name)
+        assert is_connected(d["init_pos"]) and is_connected(d["target_pos"])
+        t = time.perf_counter()
+        art = articulation_points(d["init_pos"])
+        ms = 1000 * (time.perf_counter() - t)
+        for cube in range(sim.num_cubes):
+            assert sim.can_leave(cube) == (not art[cube]), (name, cube)
+        print(f"  {name}: {int((~art).sum())} nga {len(art)} kube mund të lëvizin "
+              f"(Tarjan: {ms:.1f} ms)")
+
+
+def test_moves_equal_esa():
+    """next_positions jep saktësisht lëvizjet e simulatorit zyrtar."""
+    for name in PROBLEM_NAMES:
+        d, sim = setup(name)
+        cubes = movable_cubes(d["init_pos"])
+        if name != "ISS":                       # mostër, që testi të mbetet i shpejtë
+            cubes = random.Random(0).sample(cubes, 150)
+        total = 0
+        for cube in cubes:
+            start, occ = occupied_without(d["init_pos"], cube)
+            ours = sorted(next_positions(start, occ))
+            esa = sorted((m, tuple(int(v) for v in p)) for m, p in sim.legal_moves(cube))
+            assert ours == esa, (name, cube)
+            total += len(ours)
+        print(f"  {name}: {len(cubes)} kube të kontrolluara, {total} lëvizje identike")
+
+
+def test_paths_replay_in_official_simulator():
+    """Rrugët e BFS-së janë të vlefshme në simulatorin e ESA-s dhe mbarojnë te caku."""
+    for name in PROBLEM_NAMES:
+        d, _ = setup(name)
+        rng = random.Random(1)
+        cubes = rng.sample(movable_cubes(d["init_pos"]), 12)
+        lengths, cells, secs = [], [], 0.0
+        for cube in cubes:
+            start, occ = occupied_without(d["init_pos"], cube)
+            t = time.perf_counter()
+            dist = reachable(start, occ)
+            secs += time.perf_counter() - t
+            cells.append(len(dist))
+            goal = rng.choice(sorted(dist))
+            cmds = shortest_path(start, goal, occ)
+            assert len(cmds) == dist[goal]
+            manhattan = sum(abs(a - b) for a, b in zip(start, goal))
+            assert len(cmds) >= (manhattan + 1) // 2          # kufiri i poshtëm
+            sim = Simulator(d["init_pos"])
+            assert sim.run(as_moves(cube, cmds)) == len(cmds)  # asnjë komandë e refuzuar
+            assert tuple(int(v) for v in sim.pos_of(cube)) == goal
+            assert is_connected(sim.positions)
+            lengths.append(len(cmds))
+        print(f"  {name}: mesatarisht {np.mean(cells):.0f} qeliza të arritshme, "
+              f"rrugë deri {max(lengths)} komanda, BFS i plotë {1000 * secs / len(cubes):.1f} ms")
+
+
+def test_nearest_goal():
+    d, _ = setup("ISS")
+    cube = movable_cubes(d["init_pos"])[0]
+    start, occ = occupied_without(d["init_pos"], cube)
+    dist = reachable(start, occ)
+    goals = random.Random(2).sample(sorted(dist), 5)
+    goal, cmds = path_to_nearest(start, goals, occ)
+    assert len(cmds) == min(dist[g] for g in goals) == dist[goal]
+    assert shortest_path(start, (999, 999, 999), occ) is None  # cak i paarritshëm
+
+
+if __name__ == "__main__":
+    for fn_name, fn in list(globals().items()):
+        if fn_name.startswith("test_"):
+            print(fn_name)
+            fn()
+    print("\nTë gjitha testet kaluan.")

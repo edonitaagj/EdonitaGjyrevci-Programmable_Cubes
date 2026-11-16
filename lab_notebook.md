@@ -1,4 +1,4 @@
-## 15.11.2026 — Faza 1: baza e projektit
+## 15.11.2026 — Faza 1: baza e projektit perfundoi 
 
 **Çka u bë:** ngarkimi i të dhënave, zarfi rreth simulatorit të ESA-s,
 formati i kromozomit, fitness-i i llogaritur vetë, caktimi kub -> vend
@@ -21,3 +21,28 @@ formati i kromozomit, fitness-i i llogaritur vetë, caktimi kub -> vend
 
 **Hapi tjetër:** pikat e artikulimit (connectivity.py) dhe BFS për një kub
 (pathfinding.py).
+
+## 17.11.2026 - Faza 2 perfundoi
+
+**Çka u bë:** ne kete faze kemi bere gjetjen e rruges me te shkurter per nje kub, me kubet tjera te palevizura ne skripten pathfinding.py, si dhe kemi gjetur se cilat kube mund te levizin permes skriptes connectivity.py
+
+**Testet:** `python -m tests.test_phase2` — të gjitha testet kaluan.
+
+Këtu kemi dhe rezultatet:
+
+  ISS: 62 nga 148 kube mund të lëvizin (Tarjan: 0.5 ms)
+  JWST: 268 nga 643 kube mund të lëvizin (Tarjan: 3.2 ms)
+  Enterprise: 644 nga 1472 kube mund të lëvizin (Tarjan: 5.0 ms)
+test_moves_equal_esa
+  ISS: 62 kube të kontrolluara, 219 lëvizje identike
+  JWST: 150 kube të kontrolluara, 420 lëvizje identike
+  Enterprise: 150 kube të kontrolluara, 469 lëvizje identike
+test_paths_replay_in_official_simulator
+  ISS: mesatarisht 348 qeliza të arritshme, rrugë deri 23 komanda, BFS i plotë 4.3ms
+  JWST: mesatarisht 1264 qeliza të arritshme, rrugë deri 24 komanda, BFS i plotë 16.0 ms
+  Enterprise: mesatarisht 2633 qeliza të arritshme, rrugë deri 44 komanda, BFS i plotë 32.4 ms
+test_nearest_goal
+
+Të gjitha testet kaluan.
+
+**Hapi tjetër:** krijimi i algortimit greedy dhe testimi se sa efikas ky algoritem eshte.

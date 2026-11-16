@@ -1,4 +1,4 @@
-"""Testet e fazës 1. Ekzekuto nga rrënja e projektit:  python -m tests.test_phase1
+"""Testet e fazës 1. Ekzekutimi behetnga rrënja e projektit:  python -m tests.test_phase1
 (ose: pytest tests/)"""
 import os
 import random
