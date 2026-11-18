@@ -142,4 +142,43 @@ dhe e mban ndryshimin vetëm nëse fitness-i përmirësohet. Përndryshe kthehet
   mbeten të paarritshme edhe pasi hapet një derë me një ose dy kube.
 - Vetëm 6% (JWST) dhe 9% (Enterprise) e provave u pranuan.
 
-**Hapi tjetër:** bfs_refinement, për të ulur numrin e komandave.
+**Hapi tjetër:** hybrid, për të ulur numrin  e kubave te parregulluar.
+
+## Hybrid: rendi i çmontimit + gërmimi + disa pikënisje
+
+`python -m tests.test_hybrid` — të gjitha testet kaluan.
+`python main.py hybrid ISS`, `python main.py hybrid JWST`,
+`python main.py hybrid Enterprise --iterations 3` — të verifikuara me fitness-in zyrtar.
+
+| Problemi   | Fitness | Kube të sakta | Komanda | Koha    |
+|------------|---------|---------------|---------|---------|
+| ISS        | -0.9857 | 148 / 148     | 659     | 26 s    |
+| JWST       | -0.9626 | 635 / 643     | 4485    | 2039 s  |
+| Enterprise | -0.9696 | 1453 / 1472   | 9498    | 2241 s  |
+
+**Analiza që e motivoi:**
+- Kubet vlejnë shumë më tepër se komandat. Me të gjitha kubet në vend dhe
+  numrin aktual të komandave, Enterprise do të dilte rreth -0.988.
+- Kubet e mbetura pas ILS-it ishin në brendësi të formës. Për t'i arritur
+  duhej të hiqeshin 9 deri në 15 kube; ILS-i heq më së shumti 2.
+
+**Si punon:**
+1. Rendi i çmontimit: forma e synuar çmontohet virtualisht nga jashtë
+   brenda dhe çdo qelizë merr një shtresë (ISS 11, JWST 13, Enterprise 42).
+   Ndërtimi mbush së pari shtresat më të thella.
+2. Gërmimi: perturbim i ri në kërkimin lokal; heq 4, 8, 14 ose 24 kube rreth
+   një vendi të mbyllur derisa një kub i tipit të duhur të mund të hyjë,
+   pastaj e rindërton zonën.
+3. Disa pikënisje: alternohen rendi i shtresave dhe rendi i lookahead-it;
+   mbahet më e mira.
+
+**Vëzhgime:**
+- Vetëm rendi i shtresave e ngriti ndërtimin e JWST-it nga 591 në 610 kube,
+  pa asnjë kërkim lokal.
+- Rendi i shtresave del më mirë në JWST dhe Enterprise (brendësi të thella);
+  rendi i lookahead-it del më mirë në ISS (formë e hollë).
+- Për vendet e fundit, gërmimi e bën vendin të arritshëm, por pasi mbushet,
+  kubet e gërmuara rreth tij nuk kanë hapësirë për t'u kthyer.
+- Hybrid-i shton komanda: JWST 4485, Enterprise 9498.
+
+**Krah

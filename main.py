@@ -5,6 +5,7 @@ Përdorimi (nga rrënja e projektit):
     python main.py lookahead all
     python main.py lookahead ISS --seeds 20
     python main.py ils all
+    python main.py hybrid all
 """
 import argparse
 import json
@@ -28,12 +29,18 @@ def get_algorithm(name):
     if name == "ils":
         from src.algorithms.iterated_local_search import iterated_local_search
         return iterated_local_search
+    if name == "hybrid":
+        from src.algorithms.hybrid import hybrid
+        return hybrid
     raise SystemExit(f"Algoritëm i panjohur: {name}")
 
 
-def run(algorithm, problem, seeds=0):
+def run(algorithm, problem, seeds=0, options=None):
     data, setup = load_problem(problem), get_setup(problem)
     solve = get_algorithm(algorithm)
+    if options:
+        base_solve = solve
+        solve = lambda *a, **k: base_solve(*a, **options, **k)
     started = time.perf_counter()
     stats = {}
     moves = solve(data, setup["max_cmds"], stats=stats)
@@ -70,7 +77,9 @@ def run(algorithm, problem, seeds=0):
           + (f" | {stats['unplaced_blocked']} nga {stats['unplaced']} të pavendosurit janë 'ura'"
              if "unplaced" in stats else "")
           + (f" | nisi nga {stats['start_correct']} kube, {stats['accepted']} nga {stats['trials']} prova u pranuan"
-             if "trials" in stats else ""))
+             if "trials" in stats else "")
+          + (f" | më e mira nga përsëritja {stats['best_iteration']} nga {stats['iterations']}"
+             if "iterations" in stats else ""))
     print(f"           ruajtur te {os.path.relpath(out)}")
 
 
@@ -80,6 +89,14 @@ if __name__ == "__main__":
     ap.add_argument("problem", help="ISS, JWST, Enterprise ose all")
     ap.add_argument("--seeds", type=int, default=0,
                     help="sa rinisje të rastësishme të provohen (vetëm për algoritmet që pranojnë seed)")
+    ap.add_argument("--iterations", type=int, help="hybrid: sa pikënisje")
+    ap.add_argument("--time", type=float, help="hybrid: kufiri i kohës në sekonda për një problem")
     args = ap.parse_args()
+    options = {}
+    if args.algorithm == "hybrid":
+        options["verbose"] = True
+        for key, value in (("iterations", args.iterations), ("time_limit", args.time)):
+            if value is not None:
+                options[key] = value
     for p in (PROBLEM_NAMES if args.problem == "all" else [args.problem]):
-        run(args.algorithm, p, args.seeds)
+        run(args.algorithm, p, args.seeds, options)
