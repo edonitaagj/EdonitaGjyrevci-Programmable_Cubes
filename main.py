@@ -6,6 +6,7 @@ Përdorimi (nga rrënja e projektit):
     python main.py lookahead ISS --seeds 20
     python main.py ils all
     python main.py hybrid all
+    python main.py brkga ISS --population 16 --generations 40 --workers 2
 """
 import argparse
 import json
@@ -32,6 +33,9 @@ def get_algorithm(name):
     if name == "hybrid":
         from src.algorithms.hybrid import hybrid
         return hybrid
+    if name == "brkga":
+        from src.algorithms.brkga import brkga
+        return brkga
     raise SystemExit(f"Algoritëm i panjohur: {name}")
 
 
@@ -78,6 +82,7 @@ def run(algorithm, problem, seeds=0, options=None):
              if "unplaced" in stats else "")
           + (f" | nisi nga {stats['start_correct']} kube, {stats['accepted']} nga {stats['trials']} prova u pranuan"
              if "trials" in stats else "")
+          + (f" | zgjidhja vjen nga {stats['source']}" if "source" in stats else "")
           + (f" | më e mira nga përsëritja {stats['best_iteration']} nga {stats['iterations']}"
              if "iterations" in stats else ""))
     print(f"           ruajtur te {os.path.relpath(out)}")
@@ -90,7 +95,13 @@ if __name__ == "__main__":
     ap.add_argument("--seeds", type=int, default=0,
                     help="sa rinisje të rastësishme të provohen (vetëm për algoritmet që pranojnë seed)")
     ap.add_argument("--iterations", type=int, help="hybrid: sa pikënisje")
-    ap.add_argument("--time", type=float, help="hybrid: kufiri i kohës në sekonda për një problem")
+    ap.add_argument("--time", type=float, help="hybrid/brkga: kufiri i kohës në sekonda për një problem")
+    ap.add_argument("--population", type=int, help="brkga: madhësia e popullatës")
+    ap.add_argument("--generations", type=int, help="brkga: numri i brezave")
+    ap.add_argument("--workers", type=int, help="brkga: sa procese paralele")
+    ap.add_argument("--polish-time", type=float, help="brkga: sekonda për kërkimin lokal në fund")
+    ap.add_argument("--no-baseline", action="store_true",
+                    help="brkga: mos e krahaso me results/<problemi>/hybrid.json")
     args = ap.parse_args()
     options = {}
     if args.algorithm == "hybrid":
@@ -98,5 +109,19 @@ if __name__ == "__main__":
         for key, value in (("iterations", args.iterations), ("time_limit", args.time)):
             if value is not None:
                 options[key] = value
+    if args.algorithm == "brkga":
+        options["verbose"] = True
+        for key, value in (("population", args.population), ("generations", args.generations),
+                           ("time_limit", args.time), ("workers", args.workers),
+                           ("polish_time", args.polish_time)):
+            if value is not None:
+                options[key] = value
     for p in (PROBLEM_NAMES if args.problem == "all" else [args.problem]):
-        run(args.algorithm, p, args.seeds, options)
+        opts = dict(options)
+        if args.algorithm == "brkga" and not args.no_baseline:
+            saved = os.path.join(results_dir(p), "hybrid.json")
+            if os.path.exists(saved):
+                with open(saved) as f:
+                    opts["baseline"] = json.load(f)["moves"]
+                print(f"{p}: krahasohet me {os.path.relpath(saved)} (rezultati nuk bie kurrë nën të)")
+        run(args.algorithm, p, args.seeds, opts)
