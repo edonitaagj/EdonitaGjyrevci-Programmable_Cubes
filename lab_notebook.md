@@ -243,3 +243,35 @@ Shënim: results/JWST/brkga.json përmban zgjidhjen e hybrid-it.
 - Në JWST, kërkimi lokal (derë/gërmim) ndalet te 635 kube me çdo pikënisje: ky është
   kufiri i kësaj familjeje kërkimesh. Kjo motivoi algoritmin tjetër: Tunnel LNS.
 - Popullata 7 ishte e vogël për Enterprise (evolucioni ngeci pas brezit 2).
+
+## Tunnel LNS – tuneli me kosto minimale + zinxhir
+
+### Ideja
+Pas hybrid/BRKGA mbeten vende bosh brenda formës. Dijkstra (kosto 0 për qelizë të
+lirë, 1 për çdo kub që duhet hequr, me lëvizjet e vërteta të pivotimit të ESA-s) gjen
+tunelin nga jashtë deri te vendi bosh me sa më pak kube për t'u hequr.
+LNS: (1) kubet e tunelit parkohen nga jashtë brenda, (2) vendi mbushet me një kub të
+lirë që NUK është nga tuneli, (3) kubet e tunelit kthehen në rend të kundërt.
+Zinxhiri: nëse kubi i fundit i tunelit s'kthehet dot, vrima zhvendoset një qelizë më
+jashtë; procesi përsëritet mbi vrimën e re. Vendet e sapombushura janë "të ngrira"
+(tuneli i ri s'kalon nëpër to). Nëse një kub i tunelit është vetë i bllokuar, hapet
+nën-tuneli i tij. Pranohet vetëm nëse fitness-i rritet.
+Nis nga zgjidhja më e mirë e ruajtur (hybrid/brkga/tunnel).
+
+### Gjetjet gjatë zhvillimit
+- Vendet bosh të JWST-së bllokohen nga vetëm 1–4 kube (jo 24 si te gërmimi).
+- refill i hybrid-it fuste kubin e tunelit te vendi bosh dhe e nxirrte prapë.
+- Pa ngrirje, dy vrima fqinje ndërronin vend pa fund (lëkundje).
+
+### Testet: python -m tests.test_tunnel -> 3 teste kaluan
+(JWST nga ndërtimi i thjeshtë: 610 -> 638 kube vetëm me tunel)
+
+### Rezultatet
+ISS:        nis nga brkga.json  -> -0.9872 | 148/148   | 587 komanda  | 3.7 s
+JWST:       nis nga hybrid.json -> -0.9708 | 640/643   | 4881 komanda | 14.4 s (635 -> 640)
+Enterprise: nis nga brkga.json  -> -0.9836 | 1469/1472 | 9543 komanda | 18.2 s (1455 -> 1469)
+
+### Përfundim
+Tuneli zgjidhi pikërisht nën-problemin ku ngecnin metodat e tjera (vendet e mbyllura).
+Zinxhiri BRKGA (renditja, më pak komanda) -> Tunnel (vendet e thella) dha rezultatin
+më të mirë për Enterprise. Enterprise: -0.9836 (vendi i parë i ESA-s: -0.985).
