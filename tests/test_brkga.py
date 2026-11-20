@@ -67,6 +67,19 @@ def test_never_worse_than_baseline():
     print(f"  rezultati erdhi nga: {stats['source']} ({c_out} kube, {len(out) // 2} komanda)")
 
 
+def test_parallel_polish_is_valid_and_not_worse_than_build():
+    """Kërkimi lokal mbi disa individë paralelisht jep zgjidhje të vlefshme, jo më të keqe se ndërtimi."""
+    data, setup = load_problem("ISS"), get_setup("ISS")
+    stats = {}
+    moves = brkga(data, setup["max_cmds"], stats=stats, seed=3, population=3, generations=1,
+                  workers=2, polish_top=2, polish_time=60)
+    sim = Simulator(data["init_pos"])
+    assert sim.run(moves) == len(moves) // 2
+    correct = count_correct(sim.positions, data["init_types"], data["target_pos"], data["target_types"])
+    assert correct == stats["correct"] >= stats["built_correct"]
+    print(f"  ndërtimi {stats['built_correct']} kube -> pas kërkimit lokal {correct} kube, {len(moves) // 2} komanda")
+
+
 if __name__ == "__main__":
     for fn_name, fn in list(globals().items()):
         if fn_name.startswith("test_"):

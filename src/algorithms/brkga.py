@@ -26,8 +26,10 @@ Evolucioni (Gonçalves & Resende, 2011), për çdo brez:
   - Pjesa tjetër: bashkim i një prindi nga elita me një prind nga të tjerët; çdo gjen
     merret nga prindi elitë me probabilitet RHO > 0.5 ("i anuar").
 
-Pas evolucionit, individi më i mirë kalon në kërkimin lokal të hybrid-it (derë/gërmim),
-që riparon kubet e fundit.
+Pas evolucionit, kërkimi lokal i hybrid-it (derë/gërmim), që riparon kubet e fundit,
+ekzekutohet paralelisht mbi `polish_top` ndërtime TË NDRYSHME të gjetura gjatë gjithë
+evolucionit (shumë pikënisje / multi-start). Rezultati i kërkimit lokal varet më shumë
+nga pikënisja sesa nga sa i mirë është ndërtimi, prandaj larmia jep më shumë se një provë.
 
 KURRË MË KEQ SE HYBRID-I: nëse jepet `baseline` (zgjidhja e ruajtur e hybrid-it,
 results/<problemi>/hybrid.json), në fund kthehet më e mira nga të dyja. Pra BRKGA
@@ -67,6 +69,24 @@ def _evaluate(genes):
     return b.score(), b.correct(), len(b.moves) // 2
 
 
+def _polish(job):
+    """Kërkimi lokal i hybrid-it mbi një individ (ekzekutohet në një proces punëtor).
+
+    job = (gjenet, seed i rastësisë, kufiri i kohës). Kthen (score, kube, komanda e ndërtimit,
+    kube e ndërtimit, lëvizjet, pozicionet, prova, të pranuara).
+    """
+    genes, rng_seed, limit = job
+    b = _builder(genes)
+    built = (b.correct(), len(b.moves) // 2)
+    trials = accepted = 0
+    if b.correct() < b.n:
+        started = time.perf_counter()
+        trials, accepted = _improve(
+            b, random.Random(rng_seed), rounds=8, doors=2, digs=(4, 8, 14, 24),
+            out_of_time=lambda: limit is not None and time.perf_counter() - started > limit)
+    return b.score(), b.correct(), built[1], built[0], list(b.moves), list(b.pos), trials, accepted
+
+
 def _next_generation(ranked, rng, n_genes, pe, pm, rho):
     """ranked = [(score, genes, correct, cmds)] nga më i miri. Kthen (elita, gjenet e individëve të rinj)."""
     size = len(ranked)
@@ -91,7 +111,7 @@ def _score_of(moves, data, max_cmds):
 
 def brkga(data, max_cmds, stats=None, seed=None, population=12, generations=10, time_limit=None,
           elite=0.2, mutants=0.15, rho=0.7, spread=2.0, workers=1, polish=True, polish_time=None,
-          baseline=None, verbose=False):
+          polish_top=None, baseline=None, verbose=False):
     """Kthen listën [kub, komandë, ...] të zgjidhjes më të mirë.
 
     population, generations: madhësia e popullatës dhe numri i brezave
@@ -99,8 +119,10 @@ def brkga(data, max_cmds, stats=None, seed=None, population=12, generations=10, 
     elite, mutants, rho: pjesa e elitës, e mutantëve dhe anësia e bashkimit (vlerat standarde)
     spread:       sa shtresa mund ta zhvendosë një gjen një qelizë në renditje
     workers:      sa procese për vlerësimin paralel (1 = pa multiprocessing)
-    polish:       kërkimi lokal i hybrid-it mbi individin më të mirë
-    polish_time:  sekonda për kërkimin lokal (None = pa kufi)
+    polish:       kërkimi lokal i hybrid-it në fund
+    polish_time:  sekonda për çdo kërkim lokal (None = pa kufi)
+    polish_top:   mbi sa ndërtime të ndryshme bëhet kërkimi lokal (None = sa workers);
+                  përfshihet gjithmonë pikënisja e hybrid-it, pastaj më të mirat e evolucionit
     baseline:     zgjidhje ekzistuese [kub, komandë, ...]; kthehet ajo nëse është më e mirë
     """
     started = time.perf_counter()
@@ -124,11 +146,15 @@ def brkga(data, max_cmds, stats=None, seed=None, population=12, generations=10, 
 
     history = []                                   # (brezi, score më i mirë, mesatarja, kube, komanda)
     best_gen = 0
+    hall = {}                                      # ndërtimet e ndryshme: (kube, komanda) -> (score, gjenet)
     try:
         batch = [[0.0] * n_genes] + [[rng.random() for _ in range(n_genes)] for _ in range(population - 1)]
         ranked = []                                # (score, genes, correct, cmds), më i miri i pari
         for gen in range(generations):
             results = evaluate(batch)
+            for g, (sc, c, l) in zip(batch, results):
+                if (c, l) not in hall:
+                    hall[(c, l)] = (sc, g)
             ranked = sorted(ranked + [(s, g, c, l) for g, (s, c, l) in zip(batch, results)],
                             key=lambda r: -r[0])[:population]
             if gen > 0 and ranked[0][0] > history[-1][1] + 1e-12:
@@ -143,6 +169,25 @@ def brkga(data, max_cmds, stats=None, seed=None, population=12, generations=10, 
                 break
             kept, batch = _next_generation(ranked, rng, n_genes, elite, mutants, rho)
             ranked = list(kept)
+
+        # Kërkimi lokal varet shumë nga pikënisja: te Enterprise rezultati më i mirë (1456)
+        # erdhi nga një ndërtim më i dobët (1425), jo nga më i miri. Prandaj ai ekzekutohet mbi
+        # `polish_top` ndërtime TË NDRYSHME nga gjithë evolucioni (jo vetëm nga popullata e
+        # fundit, që shpesh ka kopje), përfshirë gjithmonë pikënisjen e hybrid-it (g = 0).
+        # Kur ka më pak ndërtime të ndryshme, të njëjtat provohen me seed tjetër.
+        polished = []
+        if polish:
+            top = polish_top or max(1, workers)
+            starts = [g for _, g in sorted(hall.values(), key=lambda r: -r[0])]
+            zero = [0.0] * n_genes
+            starts = [zero] + [g for g in starts if g != zero]
+            starts = starts[:top]
+            jobs = [(starts[i % len(starts)], rng.random(), polish_time) for i in range(top)]
+            polished = pool.map(_polish, jobs, chunksize=1) if pool else [_polish(j) for j in jobs]
+            if verbose:
+                for i, r in enumerate(polished):
+                    print(f"  kërkimi lokal {i + 1}/{top}: {r[3]} -> {r[1]} kube, {r[2]} -> {len(r[4]) // 2} "
+                          f"komanda ({r[7]} nga {r[6]} prova)", flush=True)
     finally:
         if pool:
             pool.close()
@@ -152,24 +197,20 @@ def brkga(data, max_cmds, stats=None, seed=None, population=12, generations=10, 
     b = _builder(best[1])                          # rindërtim i individit më të mirë
     assert (b.correct(), len(b.moves) // 2) == (best[2], best[3]), "dekoderi nuk është i përcaktuar"
     built = (b.correct(), len(b.moves) // 2)
+    moves, positions, correct, score, source = list(b.moves), list(b.pos), b.correct(), b.score(), "brkga"
     trials = accepted = 0
-    if polish and built[0] < b.n:
-        polish_started = time.perf_counter()
-        trials, accepted = _improve(
-            b, random.Random(rng.random()), rounds=8, doors=2, digs=(4, 8, 14, 24),
-            out_of_time=lambda: polish_time is not None and time.perf_counter() - polish_started > polish_time)
-        if verbose:
-            print(f"  kërkimi lokal: {built[0]} -> {b.correct()} kube, {built[1]} -> {len(b.moves) // 2} "
-                  f"komanda ({accepted} nga {trials} prova)", flush=True)
-
-    moves, positions, correct, source = list(b.moves), list(b.pos), b.correct(), "brkga"
+    for r in polished:                             # më i miri nga kërkimet lokale
+        trials += r[6]
+        accepted += r[7]
+        if r[0] > score + 1e-12:
+            score, correct, moves, positions = r[0], r[1], r[4], r[5]
     if baseline:
         base_score, base_correct, base_pos = _score_of(baseline, data, max_cmds)
         if verbose:
-            print(f"  krahasimi: brkga {correct} kube / {len(moves) // 2} komanda (score {b.score():.5f}) "
+            print(f"  krahasimi: brkga {correct} kube / {len(moves) // 2} komanda (score {score:.5f}) "
                   f"| baseline {base_correct} kube / {len(baseline) // 2} komanda (score {base_score:.5f})",
                   flush=True)
-        if base_score > b.score() + 1e-12:
+        if base_score > score + 1e-12:
             moves, positions, correct, source = list(baseline), base_pos, base_correct, "baseline"
 
     if stats is not None:
@@ -181,7 +222,7 @@ def brkga(data, max_cmds, stats=None, seed=None, population=12, generations=10, 
         wrong = [c for c in range(len(positions)) if positions[c] not in targets[int(types[c])]]
         stats.update(correct=correct, cmds=len(moves) // 2, iterations=len(history),
                      best_iteration=best_gen, history=history, built_correct=built[0], built_cmds=built[1],
-                     polish_trials=trials, polish_accepted=accepted, source=source,
+                     polish_trials=trials, polish_accepted=accepted, source=source, distinct_builds=len(hall),
                      unplaced=len(wrong), unplaced_blocked=int(sum(blocked[c] for c in wrong)),
                      positions=positions, secs=time.perf_counter() - started)
     return moves

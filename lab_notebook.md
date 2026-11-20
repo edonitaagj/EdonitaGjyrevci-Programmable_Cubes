@@ -181,4 +181,65 @@ dhe e mban ndryshimin vetëm nëse fitness-i përmirësohet. Përndryshe kthehet
   kubet e gërmuara rreth tij nuk kanë hapësirë për t'u kthyer.
 - Hybrid-i shton komanda: JWST 4485, Enterprise 9498.
 
-**Krah
+## BRKGA – Biased Random-Key Genetic Algorithm (renditja e ndërtimit)
+
+### Ideja
+Kubet që mbeten pa vend mbeten sepse renditja e ndërtimit i mbyll. BRKGA kërkon
+renditjen më të mirë me algoritëm gjenetik:
+- Individi: një numër në [0,1) për çdo qelizë të formës (random key).
+  prioriteti(x) = shtresa(x) - 2 * g(x); individi me g = 0 është renditja e hybrid-it.
+- Dekoderi: ndërtuesi i hybrid-it me këtë renditje -> zgjidhje e vlefshme.
+- Vlerësimi: 0.9*C/n - 0.1*L/Lmax (si te ESA).
+- Çdo brez: elita 20% kalon e pandryshuar, mutantë 15% të rinj, pjesa tjetër
+  bashkim elita x tjetër (gjeni merret nga prindi elitë me probabilitet 0.7).
+- Në fund: kërkimi lokal i hybrid-it (derë/gërmim) mbi disa ndërtime, paralelisht.
+- Krahasohet me zgjidhjen më të mirë të ruajtur (hybrid.json / brkga.json):
+  rezultati nuk bie kurrë nën të.
+
+### Versionet e kodit
+- v1: kërkimi lokal vetëm mbi individin më të mirë.
+- v2: kërkimi lokal paralel mbi 7 individët më të mirë (një për çdo worker).
+- v3 (multi-start): kërkimi lokal nga ndërtime TË NDRYSHME nga gjithë evolucioni,
+  përfshirë pikënisjen e hybrid-it; main.py krahasohet me më të mirin nga
+  hybrid.json dhe brkga.json.
+- Windows: proceset paralele me "spawn" (Windows nuk e ka "fork").
+- Testet: python -m tests.test_brkga -> 6 teste, të gjitha kaluan.
+
+### Rezultatet (kompjuteri im, 8 bërthama, --workers 7)
+
+ISS (v1)
+python main.py brkga ISS --population 16 --generations 40 --workers 7
+fitness -0.9872 | 148/148 kube | 587 komanda | 298.6 s
+Më e mira në brezin 33 nga 40. Hybrid: 659 komanda -> BRKGA: 587 (-72).
+Zgjidhja vjen nga brkga. REZULTATI MË I MIRË PËR ISS.
+
+Enterprise (v2)
+python main.py brkga Enterprise --population 7 --generations 12 --workers 7 --time 5400 --polish-time 3600
+Ndërtimi më i mirë: 1435 kube (brezi 2).
+Kërkimi lokal mbi 7 individë: 1445–1456 kube (më i miri nisi nga ndërtimi 1425!).
+fitness -0.9725 | 1455/1472 kube | 8712 komanda | 6906.5 s (~1 orë 55 min)
+Hybrid: 1453 / 9498 -> BRKGA: 1455 / 8712. Zgjidhja vjen nga brkga.
+
+JWST (v1)
+python main.py brkga JWST --population 14 --generations 20 --workers 7 --time 3600 --polish-time 1800
+Ndërtimi më i mirë: 620 kube (hybrid: 610). Kërkimi lokal: 620 -> 632.
+632 < 635 -> u mbajt hybrid-i (-0.9626). 3773.6 s.
+
+JWST (v2, 7 kërkime paralele)
+Të 7 nisën nga i njëjti ndërtim (620): 628–632 kube.
+632 < 635 -> u mbajt hybrid-i (-0.9626). 4175.7 s.
+
+JWST (v3, multi-start)
+python main.py brkga JWST --population 14 --generations 10 --workers 7 --time 2100 --polish-top 21 --polish-time 1200
+21 kërkime lokale nga 21 ndërtime të ndryshme: 626–635 kube.
+Më i miri 635 / 4593 komanda < hybrid 635 / 4485 -> u mbajt hybrid-i (-0.9626). 4116.6 s.
+Shënim: results/JWST/brkga.json përmban zgjidhjen e hybrid-it.
+
+### Përfundime
+- Pjesa gjenetike gjen renditje më të mira: ndërtimi rritet nga 610 në 620 (JWST)
+  dhe ISS arrin 148/148 me 72 komanda më pak.
+- Rezultati pas kërkimit lokal varet më shumë nga PIKËNISJA sesa nga sa i mirë është
+  ndërtimi (Enterprise: 1425 -> 1456). Prandaj u shtua multi-start (v3).
+- Në JWST, kërkimi lokal (derë/gërmim) ndalet te 635 kube me çdo pikënisje: ky është
+  kufiri i kësaj familjeje kërkimesh. Kjo motivoi algoritmin tjetër: Tunnel LNS.
+- Popullata 7 ishte e vogël për Enterprise (evolucioni ngeci pas brezit 2).

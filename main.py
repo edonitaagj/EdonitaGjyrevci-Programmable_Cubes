@@ -100,6 +100,7 @@ if __name__ == "__main__":
     ap.add_argument("--generations", type=int, help="brkga: numri i brezave")
     ap.add_argument("--workers", type=int, help="brkga: sa procese paralele")
     ap.add_argument("--polish-time", type=float, help="brkga: sekonda për kërkimin lokal në fund")
+    ap.add_argument("--polish-top", type=int, help="brkga: mbi sa ndërtime të ndryshme bëhet kërkimi lokal")
     ap.add_argument("--no-baseline", action="store_true",
                     help="brkga: mos e krahaso me results/<problemi>/hybrid.json")
     args = ap.parse_args()
@@ -113,15 +114,24 @@ if __name__ == "__main__":
         options["verbose"] = True
         for key, value in (("population", args.population), ("generations", args.generations),
                            ("time_limit", args.time), ("workers", args.workers),
-                           ("polish_time", args.polish_time)):
+                           ("polish_time", args.polish_time), ("polish_top", args.polish_top)):
             if value is not None:
                 options[key] = value
     for p in (PROBLEM_NAMES if args.problem == "all" else [args.problem]):
         opts = dict(options)
         if args.algorithm == "brkga" and not args.no_baseline:
-            saved = os.path.join(results_dir(p), "hybrid.json")
-            if os.path.exists(saved):
-                with open(saved) as f:
-                    opts["baseline"] = json.load(f)["moves"]
-                print(f"{p}: krahasohet me {os.path.relpath(saved)} (rezultati nuk bie kurrë nën të)")
+            # Krahasohet me më të mirin nga hybrid.json dhe brkga.json i mëparshëm,
+            # që një ekzekutim i ri të mos e mbishkruajë kurrë një rezultat më të mirë.
+            best = None
+            for name in ("hybrid", "brkga"):
+                saved = os.path.join(results_dir(p), name + ".json")
+                if os.path.exists(saved):
+                    with open(saved) as f:
+                        old = json.load(f)
+                    if best is None or old["fitness"] < best[0]["fitness"]:     # më negativ = më mirë
+                        best = (old, saved)
+            if best is not None:
+                opts["baseline"] = best[0]["moves"]
+                print(f"{p}: krahasohet me {os.path.relpath(best[1])} (fitness {best[0]['fitness']:.4f}); "
+                      "rezultati nuk bie kurrë nën të")
         run(args.algorithm, p, args.seeds, opts)
