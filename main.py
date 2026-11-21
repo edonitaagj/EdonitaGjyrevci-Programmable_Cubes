@@ -106,6 +106,7 @@ if __name__ == "__main__":
     ap.add_argument("--workers", type=int, help="brkga: sa procese paralele")
     ap.add_argument("--polish-time", type=float, help="brkga: sekonda për kërkimin lokal në fund")
     ap.add_argument("--polish-top", type=int, help="brkga: mbi sa ndërtime të ndryshme bëhet kërkimi lokal")
+    ap.add_argument("--attempts", type=int, help="tunnel: sa prova të rastësishme për çdo vend bosh")
     ap.add_argument("--no-baseline", action="store_true",
                     help="brkga: mos e krahaso me results/<problemi>/hybrid.json")
     args = ap.parse_args()
@@ -119,6 +120,8 @@ if __name__ == "__main__":
         options["verbose"] = True
         if args.time is not None:
             options["time_limit"] = args.time
+        if args.attempts is not None:
+            options["attempts"] = args.attempts
     if args.algorithm == "brkga":
         options["verbose"] = True
         for key, value in (("population", args.population), ("generations", args.generations),

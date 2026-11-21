@@ -323,3 +323,43 @@ Komandat e ndërmjetme (parkime, gërmime, tunele):
 | JWST       | -0.9708 | 640/643 (99.5%)| Hybrid -> Tunnel|
 | Enterprise | -0.9836 | 1469/1472 (99.8%)| BRKGA -> Tunnel |
 Vendi i parë i ESA-s: ISS -0.991, Enterprise -0.985.
+
+## Tunnel LNS v2 – të gjitha kubet në vend (21.11)
+
+### Çka u përmirësua
+Pas v1 mbetën 3 kube në JWST dhe 3 në Enterprise. Analiza tregoi dy shkaqe të ndryshme:
+
+1. XHEPAT (JWST). Vendet e mbetura ishin fqinje dhe bllokonin njëra-tjetrën. Zinxhiri
+   merrte gjithmonë të njëjtat vendime (tuneli i parë, kubi më i afërt, vrima e parë),
+   prandaj vrima sillej në rreth: (11,7,3) -> (11,6,3) -> (11,7,3) ...
+   Zgjidhja: PROVAT E RASTËSISHME. Për çdo vend bosh, pas provës së përcaktuar bëhen
+   edhe `attempts` (150) prova me vendime të rastësishme:
+   - Dijkstra zgjedh rastësisht midis tuneleve me të njëjtën kosto,
+   - kubi që mbush vendin zgjidhet nga disa kandidatë me rrugë të ngjashme,
+   - vrima tjetër e zinxhirit zgjidhet rastësisht, gjatësia e zinxhirit 10–30.
+   Pranohet vetëm nëse fitness-i rritet.
+
+2. BURIMI I MBYLLUR (Enterprise). Vendet bosh ishin të hapura (tuneli kushtonte 0),
+   por 2 kubet e lirë të tipit të duhur, në (19,11,8) dhe (19,9,8), ishin vetë të
+   mbyllur brenda strukturës.
+   Zgjidhja: TUNELI I BURIMIT. Kur asnjë kub i lirë nuk arrin te vendi bosh, gjendet
+   me Dijkstra tuneli i kubit të lirë drejt jashtë, kubet e tij parkohen, kubi shkon
+   te vendi bosh, dhe kubet e tunelit kthehen.
+
+main.py: opsioni i ri --attempts (parazgjedhje 150).
+Testet: python -m tests.test_tunnel -> të gjitha kaluan
+(nga ndërtimi i thjeshtë: ISS 145 -> 146, JWST 610 -> 640).
+
+### Rezultatet (verifikuar me fitness-in zyrtar të ESA-s)
+ISS:        -0.9872 | 148/148   | 587 komanda  (pa ndryshim, ishte i plotë)
+JWST:       -0.9753 | 643/643   | 5187 komanda | 13.7 s (640 -> 643, me 3 prova të rastësishme)
+Enterprise: -0.9860 | 1472/1472 | 9740 komanda | 19.5 s (1469 -> 1472)
+
+### Përfundimi
+TË GJITHA KUBET NË VEND NË TË TRE PROBLEMET.
+Enterprise -0.9860 është më i mirë se -0.985 i vendit të parë në tabelën e ESA-s.
+Zinxhiri përfundimtar:
+- ISS:        BRKGA
+- JWST:       Hybrid -> Tunnel LNS
+- Enterprise: BRKGA -> Tunnel LNS
+Fitness-i tani humbet vetëm nga numri i komandave.

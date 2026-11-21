@@ -30,6 +30,15 @@ ri ia zë hapësirën e rrotullimit), pra vrima zhvendoset një qelizë më afë
 Procedura përsëritet mbi vrimën e re, derisa ajo të mbushet. Pranohet vetëm rezultati
 përfundimtar, nëse fitness-i rritet.
 
+PROVAT E RASTËSISHME. Në "xhepa" (vende fqinje që bllokojnë njëri-tjetrin) zinxhiri i
+përcaktuar sillet gjithmonë në të njëjtin rreth. Prandaj për çdo vend bosh provohen edhe
+`attempts` zinxhirë me vendime të rastësishme: tunel alternativ me të njëjtën kosto, kub
+tjetër për mbushje, renditje tjetër e vrimave. (JWST: 640 -> 643 në 10 s.)
+
+TUNELI I BURIMIT. Ndonjëherë vendi bosh është i hapur, por kubi i lirë i tipit të duhur
+është vetë i mbyllur brenda strukturës. Atëherë hapet tuneli i tij drejt jashtë, kubi
+shkon te vendi bosh dhe kubet e tunelit kthehen. (Enterprise: 1470 -> 1472.)
+
 Zinxhiri i plotë: BRKGA (renditja) -> hybrid (vendet afër sipërfaqes) -> tuneli (vendet e
 thella). Ky skedar nis nga zgjidhja më e mirë e ruajtur dhe nuk e ul kurrë rezultatin.
 """
@@ -60,11 +69,12 @@ def resume(data, max_cmds, layer, moves):
     return b
 
 
-def find_tunnel(occupied, x, outside, max_cost=40, margin=3, frozen=()):
+def find_tunnel(occupied, x, outside, max_cost=40, margin=3, frozen=(), rng=None):
     """Dijkstra nga x drejt pjesës së jashtme; kosto = kube që duhen hequr.
 
     occupied: qelizat e zëna (pa kubin që lëviz); outside: qelizat e arritshme nga jashtë.
     frozen:   qeliza që NUK lejohet të lirohen (p.sh. vendet që zinxhiri sapo i mbushi).
+    rng:      nëse jepet, barazimet zgjidhen rastësisht (tunele alternative me të njëjtën kosto).
     Kthen (kosto, lista e qelizave të zëna për t'u liruar, nga jashtë brenda) ose None.
     """
     xs = [p[0] for p in occupied]
@@ -110,7 +120,7 @@ def find_tunnel(occupied, x, outside, max_cost=40, margin=3, frozen=()):
                     best[q] = nc
                     parent[q] = (p, blocked)
                     tick += 1
-                    heapq.heappush(heap, (nc, tick, q))
+                    heapq.heappush(heap, (nc, rng.random() if rng else tick, q))
     return None
 
 
@@ -153,7 +163,7 @@ def excavate(b, cells, x, depth=2, frozen=()):
     return len(b.dug), len(todo)
 
 
-def refill(b, x):
+def refill(b, x, rng=None):
     """Mbush x dhe pastaj ktheji kubet e tunelit në vendet e tyre, në rendin e kundërt.
 
     Ndryshe nga hybrid.refill, x mbushet me një kub të lirë që NUK është nga tuneli:
@@ -173,9 +183,11 @@ def refill(b, x):
         if goal is None:
             continue
         path = rebuild(parent, x)
-        key = (c in dug, len(path))                         # kubet jashtë tunelit kanë përparësi
+        key = (c in dug, len(path) + (rng.randint(0, 4) if rng else 0))   # jashtë tunelit së pari
         if best is None or key < best[0]:
             best = (key, c, path)
+    if best is None:
+        best = _free_trapped_source(b, x, rng)
     if best is None:
         return False
     _, used, path = best
@@ -190,7 +202,33 @@ def refill(b, x):
     return True
 
 
-def _open_and_fill(b, x, max_cost, frozen=()):
+def _free_trapped_source(b, x, rng=None, max_cost=12):
+    """TUNELI I BURIMIT. Kur asnjë kub i lirë i tipit të duhur nuk arrin te x, shpesh kubi i
+    lirë është vetë i mbyllur brenda strukturës. Për secilin kub të tillë gjendet tuneli i tij
+    drejt jashtë (i njëjti Dijkstra), kubet e tunelit parkohen (shtohen te b.dug, që të
+    kthehen më pas), dhe provohet sërish rruga drejt x. Kthen (çelës, kubi, rruga) ose None."""
+    s = b.surface
+    sources = [c for c in range(b.n) if b.types[c] == b.slot_type[x] and not b.is_placed(c)]
+    if rng:
+        rng.shuffle(sources)
+    for c in sources:
+        p = b.pos[c]
+        b.survey()
+        with s.modified(removed=(p,)):
+            found = find_tunnel(s.occupied, p, b.outside, max_cost, frozen={x}, rng=rng)
+        if not found or not found[1]:
+            continue
+        excavate(b, found[1], p, depth=1)                # shton te b.dug: kthehen pas mbushjes
+        if articulation_points(b.pos)[c]:
+            continue
+        with s.modified(removed=(b.pos[c],)):
+            _, parent, goal = s.bfs(b.pos[c], {x}, None)
+        if goal is not None:
+            return (True, 0), c, rebuild(parent, x)
+    return None
+
+
+def _open_and_fill(b, x, max_cost, frozen=(), rng=None):
     """Një hap: hap tunelin te x, mbush x, kthe kubet e tunelit.
 
     Kthen (u bë ndryshim?, vrimat e reja) ku vrimat e reja janë vendet e kubeve të tunelit
@@ -198,7 +236,7 @@ def _open_and_fill(b, x, max_cost, frozen=()):
     """
     s = b.surface
     b.survey()
-    found = find_tunnel(s.occupied, x, b.outside, max_cost, frozen=frozen)
+    found = find_tunnel(s.occupied, x, b.outside, max_cost, frozen=frozen, rng=rng)
     if found is None:
         return False, []
     _, cells = found
@@ -208,14 +246,14 @@ def _open_and_fill(b, x, max_cost, frozen=()):
     if left and not b.reachable_cube(x):
         return removed > 0, []
     dug = list(b.dug)
-    if not refill(b, x):
+    if not refill(b, x, rng):
         return removed > 0, []
     # vrimë = vend i synuar që mbeti bosh (kubet e tunelit që s'ishin në vend të synuar nuk lënë vrimë)
     holes = [o for c, o in dug if b.pos[c] != o and o not in s.occupied and o in b.all_targets]
     return True, holes
 
 
-def _try_slot(b, x, max_cost, max_chain=15):
+def _try_slot(b, x, max_cost, max_chain=15, rng=None):
     """ZINXHIRI I TUNELEVE. Pas mbushjes së x, kubi i fundit i tunelit shpesh nuk kthehet dot
     sepse kubi i ri ia zë hapësirën e rrotullimit: vrima zhvendoset një qelizë më jashtë.
     Hapi përsëritet mbi vrimën e re derisa ajo të mbushet (ose të arrihet `max_chain`).
@@ -223,30 +261,33 @@ def _try_slot(b, x, max_cost, max_chain=15):
     nëpër to, përndryshe dy vrima fqinje do të ndërronin vend pa fund.
     Një hap kushton ~10-25 komanda, kurse një kub vlen qindra, prandaj zinxhiri ia vlen.
     Kthen True nëse u bë ndonjë ndryshim (pranimi vendoset nga thirrësi)."""
-    changed, holes = _open_and_fill(b, x, max_cost)
+    changed, holes = _open_and_fill(b, x, max_cost, rng=rng)
     seen = {x}
     steps = 0
     while changed and holes and steps < max_chain:
-        h = holes[0]
+        h = rng.choice(holes) if rng else holes[0]
         if h in seen:
             break
         seen.add(h)
         steps += 1
-        more, new_holes = _open_and_fill(b, h, max_cost, frozen=seen - {h})
+        more, new_holes = _open_and_fill(b, h, max_cost, frozen=seen - {h}, rng=rng)
         if not more:
             break
-        holes = new_holes + holes[1:]
+        holes = new_holes + [o for o in holes if o != h]
     return changed
 
 
 def tunnel_lns(data, max_cmds, stats=None, seed=None, start=None, time_limit=1800, rounds=5,
-               costs=(6, 12, 20, 30, 40), verbose=False):
+               costs=(6, 12, 20, 30, 40), attempts=150, verbose=False):
     """Kthen listën [kub, komandë, ...]; kurrë më keq se `start`.
 
     start:      zgjidhja fillestare (p.sh. nga results/<problemi>/brkga.json ose hybrid.json)
     time_limit: sekonda gjithsej; None = pa kufi
     rounds:     sa kalime nëpër vendet bosh (ndalet më herët pa përmirësim)
     costs:      kufijtë e kostos së tunelit që provohen me radhë (sa kube lejohen të hiqen)
+    attempts:   sa prova SHTESË me vendime të rastësishme për çdo vend bosh (tunel alternativ me
+                të njëjtën kosto, kub tjetër për mbushje, renditje tjetër e vrimave). 0 = vetëm
+                prova e përcaktuar. Ndihmon te "xhepat", ku zinxhiri i përcaktuar sillet në rreth.
     """
     if not start:
         raise ValueError("tunnel_lns ka nevojë për një zgjidhje fillestare (start)")
@@ -271,10 +312,14 @@ def tunnel_lns(data, max_cmds, stats=None, seed=None, start=None, time_limit=180
                 break
             if any(b.pos[c] == x and b.is_placed(c) for c in range(b.n)):
                 continue
-            for limit in costs:
+            plans = [(limit, None) for limit in costs] + \
+                    [(rng.choice(costs), random.Random(rng.random())) for _ in range(attempts)]
+            for limit, r in plans:
+                if out_of_time():
+                    break
                 trials += 1
                 b.begin()
-                changed = _try_slot(b, x, limit)
+                changed = _try_slot(b, x, limit, max_chain=15 if r is None else r.randint(10, 30), rng=r)
                 if changed:
                     b.parked = [0] * b.n
                     b.build()
@@ -284,7 +329,7 @@ def tunnel_lns(data, max_cmds, stats=None, seed=None, start=None, time_limit=180
                     accepted += 1
                     improved = True
                     if verbose:
-                        print(f"  tuneli (kufiri {limit}): {b.correct()} kube, {len(b.moves) // 2} komanda "
+                        print(f"  tuneli (kufiri {limit}{', i rastësishëm' if r else ''}): {b.correct()} kube, {len(b.moves) // 2} komanda "
                               f"| {time.perf_counter() - started:.0f} s", flush=True)
                     break
                 b.rollback()
