@@ -210,7 +210,8 @@ def _open_and_fill(b, x, max_cost, frozen=()):
     dug = list(b.dug)
     if not refill(b, x):
         return removed > 0, []
-    holes = [o for c, o in dug if b.pos[c] != o and o not in s.occupied]
+    # vrimë = vend i synuar që mbeti bosh (kubet e tunelit që s'ishin në vend të synuar nuk lënë vrimë)
+    holes = [o for c, o in dug if b.pos[c] != o and o not in s.occupied and o in b.all_targets]
     return True, holes
 
 

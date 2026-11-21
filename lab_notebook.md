@@ -275,3 +275,51 @@ Enterprise: nis nga brkga.json  -> -0.9836 | 1469/1472 | 9543 komanda | 18.2 s (
 Tuneli zgjidhi pikërisht nën-problemin ku ngecnin metodat e tjera (vendet e mbyllura).
 Zinxhiri BRKGA (renditja, më pak komanda) -> Tunnel (vendet e thella) dha rezultatin
 më të mirë për Enterprise. Enterprise: -0.9836 (vendi i parë i ESA-s: -0.985).
+
+## Tunnel LNS – rregullim (21.11)
+Kur një kub i tunelit nuk ishte në vend të synuar (p.sh. kub i parkuar), zinxhiri e
+trajtonte qelizën e tij si "vrimë" dhe ndalej me KeyError. Tani si vrima numërohen
+vetëm vendet e formës së synuar. Te të dhënat tona rasti nuk ndodhi, prandaj
+rezultatet nuk ndryshuan (ISS 148/148, JWST 640/643, Enterprise 1469/1472).
+Testet: python -m tests.test_tunnel -> të gjitha kaluan.
+
+## Analiza: ku humbet fitness-i tani
+Pas tunelit, komandat kushtojnë më shumë se kubet që mbeten:
+- JWST: 3 kube ≈ 0.006 fitness, komandat ≈ 0.023 fitness
+- Enterprise: 3 kube ≈ 0.003 fitness, komandat ≈ 0.014 fitness
+Komandat e ndërmjetme (parkime, gërmime, tunele):
+- JWST: 1140 nga 4881 (23%), 146 kube lëvizin më shumë se një herë
+- Enterprise: 2222 nga 10387 (21%), 304 kube lëvizin më shumë se një herë
+
+## Eksperimente që NUK u përdorën (rezultati nuk u përmirësua)
+
+1. bfs_refinement – shkurtimi i çdo segmenti me BFS
+   ISS 659 -> 659, JWST 4485 -> 4484, Enterprise 9498 -> 9497 komanda.
+   Arsyeja: ndërtuesi i gjen tashmë rrugët më të shkurtra me BFS.
+
+2. Kërkim i thellë me pranim të butë (Threshold Accepting) nga JWST 635
+   Pranon edhe ndryshime pak më të këqija, gërmim deri në 60 kube.
+   2 procese x 25 min, ~24 000 prova -> 635 kube (asnjë përmirësim).
+
+3. Rindërtimi i zonës rreth 3 kubeve të fundit të JWST-së
+   Hiqen të gjithë kubet në rrezen 1, 2, 3 dhe zona rindërtohet nga brenda.
+   Rezultati: 640 ose më pak kube, me 200–1500 komanda më shumë.
+   Arsyeja: 3 vendet e fundit formojnë një xhep ku vendet bllokojnë njëri-tjetrin.
+
+4. BRKGA + tunel direkt (pa kërkimin lokal të hybrid-it)
+   6 ndërtime të rastësishme të JWST-së -> tunel: 634–640 kube, 4969–5765 komanda,
+   fitness -0.958 deri -0.968 (më keq se -0.9708).
+   Arsyeja: tuneli shton shumë komanda kur nis nga ndërtim i papërpunuar.
+
+5. Heqja e devijimeve (shortcut): kubi shkon direkt te vendi i fundit, pa parkim
+   Çdo ndryshim verifikohet duke rilojtur gjithë zgjidhjen në simulatorin e ESA-s.
+   JWST: 229 prova, 17 të pranuara, 4881 -> 4851 komanda (+0.0001 fitness) në 8 min.
+   Arsyeja: pothuajse të gjitha lëvizjet e ndërmjetme janë të domosdoshme.
+
+## Përfundimi i optimizimit
+| Problemi   | Fitness | Kube           | Algoritmi       |
+|------------|---------|----------------|-----------------|
+| ISS        | -0.9872 | 148/148 (100%) | BRKGA           |
+| JWST       | -0.9708 | 640/643 (99.5%)| Hybrid -> Tunnel|
+| Enterprise | -0.9836 | 1469/1472 (99.8%)| BRKGA -> Tunnel |
+Vendi i parë i ESA-s: ISS -0.991, Enterprise -0.985.
