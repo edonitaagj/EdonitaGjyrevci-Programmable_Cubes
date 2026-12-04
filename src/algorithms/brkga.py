@@ -72,10 +72,14 @@ def _evaluate(genes):
 def _polish(job):
     """Kërkimi lokal i hybrid-it mbi një individ (ekzekutohet në një proces punëtor).
 
-    job = (gjenet, seed i rastësisë, kufiri i kohës). Kthen (score, kube, komanda e ndërtimit,
-    kube e ndërtimit, lëvizjet, pozicionet, prova, të pranuara).
+    job = (gjenet, seed i rastësisë, kufiri i kohës, best_of i tunelit ose 0). Kthen (score, kube,
+    komanda e ndërtimit, kube e ndërtimit, lëvizjet, pozicionet, prova, të pranuara).
+
+    Me tunel (best_of > 0): pas kërkimit lokal, kubet e mbetura vendosen me Tunnel LNS, dhe
+    kandidati vlerësohet si ZGJIDHJE E PLOTË. Një kandidat me pak më pak kube por shumë më pak
+    komanda mund të dalë më i mirë pasi plotësohet (tuneli kushton ~50 komanda për kub).
     """
-    genes, rng_seed, limit = job
+    genes, rng_seed, limit, finish = job
     b = _builder(genes)
     built = (b.correct(), len(b.moves) // 2)
     trials = accepted = 0
@@ -84,6 +88,14 @@ def _polish(job):
         trials, accepted = _improve(
             b, random.Random(rng_seed), rounds=8, doors=2, digs=(4, 8, 14, 24),
             out_of_time=lambda: limit is not None and time.perf_counter() - started > limit)
+    if finish and b.correct() < b.n:
+        from src.algorithms.tunnel_lns import tunnel_lns
+        c = _CTX
+        st = {}
+        moves = tunnel_lns(c["data"], c["max_cmds"], stats=st, start=list(b.moves),
+                           seed=int(rng_seed * 1e9), best_of=finish, time_limit=limit)
+        score = 0.9 * st["correct"] / b.n - 0.1 * (len(moves) // 2) / c["max_cmds"]
+        return score, st["correct"], built[1], built[0], list(moves), list(st["positions"]), trials, accepted
     return b.score(), b.correct(), built[1], built[0], list(b.moves), list(b.pos), trials, accepted
 
 
@@ -111,7 +123,7 @@ def _score_of(moves, data, max_cmds):
 
 def brkga(data, max_cmds, stats=None, seed=None, population=12, generations=10, time_limit=None,
           elite=0.2, mutants=0.15, rho=0.7, spread=2.0, workers=1, polish=True, polish_time=None,
-          polish_top=None, baseline=None, verbose=False):
+          polish_top=None, finish_tunnel=0, baseline=None, verbose=False):
     """Kthen listën [kub, komandë, ...] të zgjidhjes më të mirë.
 
     population, generations: madhësia e popullatës dhe numri i brezave
@@ -121,6 +133,8 @@ def brkga(data, max_cmds, stats=None, seed=None, population=12, generations=10, 
     workers:      sa procese për vlerësimin paralel (1 = pa multiprocessing)
     polish:       kërkimi lokal i hybrid-it në fund
     polish_time:  sekonda për çdo kërkim lokal (None = pa kufi)
+    finish_tunnel: 0 = jo; k > 0 = çdo kandidat plotësohet me Tunnel LNS (best_of = k) dhe
+                  krahasohen zgjidhjet e plota
     polish_top:   mbi sa ndërtime të ndryshme bëhet kërkimi lokal (None = sa workers);
                   përfshihet gjithmonë pikënisja e hybrid-it, pastaj më të mirat e evolucionit
     baseline:     zgjidhje ekzistuese [kub, komandë, ...]; kthehet ajo nëse është më e mirë
@@ -182,7 +196,7 @@ def brkga(data, max_cmds, stats=None, seed=None, population=12, generations=10, 
             zero = [0.0] * n_genes
             starts = [zero] + [g for g in starts if g != zero]
             starts = starts[:top]
-            jobs = [(starts[i % len(starts)], rng.random(), polish_time) for i in range(top)]
+            jobs = [(starts[i % len(starts)], rng.random(), polish_time, finish_tunnel) for i in range(top)]
             polished = pool.map(_polish, jobs, chunksize=1) if pool else [_polish(j) for j in jobs]
             if verbose:
                 for i, r in enumerate(polished):

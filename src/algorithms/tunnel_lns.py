@@ -228,32 +228,70 @@ def _free_trapped_source(b, x, rng=None, max_cost=12):
     return None
 
 
-def _open_and_fill(b, x, max_cost, frozen=(), rng=None):
+def _slide(b, x, max_cost, frozen=(), rng=None, max_steps=30):
+    """RRËSHQITJA E VRIMËS (si te loja me 15 pllaka).
+
+    Nëse kubi i tunelit më afër vrimës x është i vendosur saktë dhe i TË NJËJTIT TIP si x,
+    ai nuk parkohet: rrëshqet direkt në x (zakonisht 1-2 komanda) dhe vrima kalon në vendin
+    e tij, një hap më afër sipërfaqes. Përsëritet derisa vrima të arrihet nga jashtë ose
+    kubi bllokues të jetë i tipit tjetër. Kështu kursehen parkimi dhe kthimi i bllokuesit.
+    Kthen (vrima e re, sa rrëshqitje u bënë).
+    """
+    s = b.surface
+    frozen = set(frozen)
+    steps = 0
+    while steps < max_steps:
+        b.survey()
+        found = find_tunnel(s.occupied, x, b.outside, max_cost, frozen=frozen, rng=rng)
+        if not found or not found[1]:
+            break
+        p = min(found[1], key=lambda q: abs(q[0] - x[0]) + abs(q[1] - x[1]) + abs(q[2] - x[2]))
+        c = next((k for k in range(b.n) if b.pos[k] == p), None)
+        if c is None or not b.is_placed(c) or b.types[c] != b.slot_type[x] or articulation_points(b.pos)[c]:
+            break
+        with s.modified(removed=(p,)):
+            _, parent, goal = s.bfs(p, {x}, 4)
+        if goal is None:
+            break
+        b.apply(c, x, rebuild(parent, x))
+        frozen.add(x)
+        x = p
+        steps += 1
+    return x, steps
+
+
+def _open_and_fill(b, x, max_cost, frozen=(), rng=None, slide=False):
     """Një hap: hap tunelin te x, mbush x, kthe kubet e tunelit.
 
+    Me slide=True, së pari vrima rrëshqet drejt sipërfaqes me kube të të njëjtit tip
+    (shih _slide), dhe vetëm pastaj hapet tuneli për vrimën që mbeti.
     Kthen (u bë ndryshim?, vrimat e reja) ku vrimat e reja janë vendet e kubeve të tunelit
     që nuk u kthyen dot (zakonisht një, ngjitur me x, pra një qelizë më afër sipërfaqes).
     """
     s = b.surface
+    slid = 0
+    if slide:
+        x, slid = _slide(b, x, max_cost, frozen, rng)
+        frozen = set(frozen)
     b.survey()
     found = find_tunnel(s.occupied, x, b.outside, max_cost, frozen=frozen, rng=rng)
     if found is None:
-        return False, []
+        return slid > 0, []
     _, cells = found
     if x in s.occupied:                                  # një kub i tipit të gabuar e zë vendin
         cells = cells + [x]
     removed, left = excavate(b, cells, x)
     if left and not b.reachable_cube(x):
-        return removed > 0, []
+        return removed + slid > 0, []
     dug = list(b.dug)
     if not refill(b, x, rng):
-        return removed > 0, []
+        return removed + slid > 0, []
     # vrimë = vend i synuar që mbeti bosh (kubet e tunelit që s'ishin në vend të synuar nuk lënë vrimë)
     holes = [o for c, o in dug if b.pos[c] != o and o not in s.occupied and o in b.all_targets]
     return True, holes
 
 
-def _try_slot(b, x, max_cost, max_chain=15, rng=None):
+def _try_slot(b, x, max_cost, max_chain=15, rng=None, slide=False):
     """ZINXHIRI I TUNELEVE. Pas mbushjes së x, kubi i fundit i tunelit shpesh nuk kthehet dot
     sepse kubi i ri ia zë hapësirën e rrotullimit: vrima zhvendoset një qelizë më jashtë.
     Hapi përsëritet mbi vrimën e re derisa ajo të mbushet (ose të arrihet `max_chain`).
@@ -261,7 +299,7 @@ def _try_slot(b, x, max_cost, max_chain=15, rng=None):
     nëpër to, përndryshe dy vrima fqinje do të ndërronin vend pa fund.
     Një hap kushton ~10-25 komanda, kurse një kub vlen qindra, prandaj zinxhiri ia vlen.
     Kthen True nëse u bë ndonjë ndryshim (pranimi vendoset nga thirrësi)."""
-    changed, holes = _open_and_fill(b, x, max_cost, rng=rng)
+    changed, holes = _open_and_fill(b, x, max_cost, rng=rng, slide=slide)
     seen = {x}
     steps = 0
     while changed and holes and steps < max_chain:
@@ -270,7 +308,7 @@ def _try_slot(b, x, max_cost, max_chain=15, rng=None):
             break
         seen.add(h)
         steps += 1
-        more, new_holes = _open_and_fill(b, h, max_cost, frozen=seen - {h}, rng=rng)
+        more, new_holes = _open_and_fill(b, h, max_cost, frozen=seen - {h}, rng=rng, slide=slide)
         if not more:
             break
         holes = new_holes + [o for o in holes if o != h]
@@ -278,7 +316,7 @@ def _try_slot(b, x, max_cost, max_chain=15, rng=None):
 
 
 def tunnel_lns(data, max_cmds, stats=None, seed=None, start=None, time_limit=1800, rounds=5,
-               costs=(6, 12, 20, 30, 40), attempts=150, verbose=False):
+               costs=(6, 12, 20, 30, 40), attempts=150, best_of=1, slide=True, verbose=False):
     """Kthen listën [kub, komandë, ...]; kurrë më keq se `start`.
 
     start:      zgjidhja fillestare (p.sh. nga results/<problemi>/brkga.json ose hybrid.json)
@@ -288,11 +326,16 @@ def tunnel_lns(data, max_cmds, stats=None, seed=None, start=None, time_limit=180
     attempts:   sa prova SHTESË me vendime të rastësishme për çdo vend bosh (tunel alternativ me
                 të njëjtën kosto, kub tjetër për mbushje, renditje tjetër e vrimave). 0 = vetëm
                 prova e përcaktuar. Ndihmon te "xhepat", ku zinxhiri i përcaktuar sillet në rreth.
+    slide:      True = provohen edhe planet me rrëshqitjen e vrimës (kube të të njëjtit tip
+                rrëshqasin në vrimë në vend që të parkohen), përveç planeve të zakonshme
+    best_of:    1 = pranohet prova e parë e suksesshme; k > 1 = nga k prova të suksesshme
+                zgjidhet ajo me fitness-in më të lartë (më pak komanda), më e ngadaltë.
     """
     if not start:
         raise ValueError("tunnel_lns ka nevojë për një zgjidhje fillestare (start)")
     started = time.perf_counter()
     rng = random.Random(0 if seed is None else seed)
+    slides = (False, True) if slide else (False,)
     layer = peel_layers(to_cells(data["target_pos"]))
     b = resume(data, max_cmds, layer, list(start))
     start_correct, start_cmds = b.correct(), len(b.moves) // 2
@@ -312,27 +355,45 @@ def tunnel_lns(data, max_cmds, stats=None, seed=None, start=None, time_limit=180
                 break
             if any(b.pos[c] == x and b.is_placed(c) for c in range(b.n)):
                 continue
-            plans = [(limit, None) for limit in costs] + \
-                    [(rng.choice(costs), random.Random(rng.random())) for _ in range(attempts)]
-            for limit, r in plans:
-                if out_of_time():
-                    break
-                trials += 1
+            plans = [(limit, None, 15, sl) for sl in slides for limit in costs]
+            for _ in range(attempts):
+                seed_value = rng.random()
+                pick = random.Random(seed_value)
+                plans.append((rng.choice(costs), seed_value, pick.randint(10, 30), pick.choice(slides)))
+
+            def run(plan):
+                limit, seed_value, chain, sl = plan
+                r = None if seed_value is None else random.Random(seed_value)
                 b.begin()
-                changed = _try_slot(b, x, limit, max_chain=15 if r is None else r.randint(10, 30), rng=r)
-                if changed:
+                if _try_slot(b, x, limit, max_chain=chain, rng=r, slide=sl):
                     b.parked = [0] * b.n
                     b.build()
-                if changed and b.score() > best + 1e-12:
-                    best = b.score()
-                    b.commit()
-                    accepted += 1
-                    improved = True
-                    if verbose:
-                        print(f"  tuneli (kufiri {limit}{', i rastësishëm' if r else ''}): {b.correct()} kube, {len(b.moves) // 2} komanda "
-                              f"| {time.perf_counter() - started:.0f} s", flush=True)
+                    return True
+                return False
+
+            # Provohen planet me radhë; mbahen ato që e rrisin fitness-in. Me best_of = 1 pranohet
+            # i pari (më i shpejti); me best_of > 1 zgjidhet më i LIRI nga `best_of` të suksesshmit,
+            # sepse prova të ndryshme vendosin të njëjtin kub me numër shumë të ndryshëm komandash.
+            found = []
+            for plan in plans:
+                if out_of_time() or len(found) >= best_of:
                     break
+                trials += 1
+                if run(plan) and b.score() > best + 1e-12:
+                    found.append((b.score(), plan))
                 b.rollback()
+            if found:
+                score, plan = max(found, key=lambda f: f[0])
+                run(plan)                                   # përsëritet saktësisht (i përcaktuar)
+                assert abs(b.score() - score) < 1e-12
+                best = score
+                b.commit()
+                accepted += 1
+                improved = True
+                if verbose:
+                    print(f"  tuneli (kufiri {plan[0]}{', i rastësishëm' if plan[1] is not None else ''}"
+                          f"{f', më i liri nga {len(found)}' if best_of > 1 else ''}): {b.correct()} kube, "
+                          f"{len(b.moves) // 2} komanda | {time.perf_counter() - started:.0f} s", flush=True)
         if verbose:
             print(f"  kalimi {rnd + 1}: {b.correct()} kube, {len(b.moves) // 2} komanda "
                   f"({accepted} nga {trials} prova u pranuan)", flush=True)
