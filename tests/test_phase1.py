@@ -9,7 +9,7 @@ from src.assignment import assign_goals, lower_bound
 from src.chromosome import cancel_pairs, compact, drop_illegal, to_chromosome, to_moves
 from src.config import PROBLEM_NAMES, get_setup
 from src.data_loader import load_problem, load_udp, official_fitness
-from src.fitness import cmds_worth_one_cube, count_correct, fitness_value
+from src.evaluation.fitness import cmds_worth_one_cube, count_correct, fitness_value
 from src.simulator import REVERSE, Simulator
 
 
