@@ -363,3 +363,89 @@ Zinxhiri përfundimtar:
 - JWST:       Hybrid -> Tunnel LNS
 - Enterprise: BRKGA -> Tunnel LNS
 Fitness-i tani humbet vetëm nga numri i komandave.
+
+## Tunnel LNS v3 – më pak komanda (22.11)
+
+### Çka u përmirësua
+Pasi të gjitha kubet u vendosën, fitness-i humbet vetëm nga komandat. Tuneli pranonte
+provën e PARË që vendoste një kub, edhe kur ishte e shtrenjtë: i njëjti kub mund të
+vendoset me 50 ose me 120 komanda.
+- best_of (--best-of 10): për çdo vend bosh mblidhen deri në 10 prova të suksesshme
+  dhe zbatohet ajo me fitness-in më të lartë (më pak komanda).
+- main.py: --start (nga cili rezultat i ruajtur niset tuneli), --seeds (disa seed,
+  mbahet më i miri), dhe një rezultat më i dobët NUK e mbishkruan më të mirin e ruajtur.
+
+### Rezultatet
+python main.py tunnel JWST --start hybrid --best-of 10 --seeds 5
+python main.py tunnel Enterprise --start brkga --best-of 10 --seeds 5
+JWST:       643/643   | 5187 -> 4933 komanda | -0.9753 -> -0.9765
+Enterprise: 1472/1472 | 9740 -> 9521 komanda | -0.9860 -> -0.9863
+Seed-et japin 4939–4964 (JWST) dhe 9539–9565 (Enterprise): rezultat i qëndrueshëm.
+
+## Analiza: ku shkojnë komandat (22.11)
+JWST (4933): ndërtimi ~3450 (70%), kërkimi lokal i hybrid-it ~1030 (21%), tuneli ~450 (9%).
+ISS (587): asnjë kub nuk parkohet; 126 kube lëvizin nga një herë, mesatarisht 4.66 komanda.
+Kubet që ishin të sakta që në fillim (22) nuk lëvizen.
+
+## Eksperimente që NUK u përdorën (22.11 – 04.12)
+1. Ndërtues me caktim global (algoritmi Hungarez).
+   Hipoteza: kubet udhëtojnë shumë sepse ndërtuesi zgjedh kubin më të afërt (greedy).
+   ISS: distanca Manhattan 750, minimumi Hungarez ~478.
+   Rezultati: distanca 750 -> 630 (-16%), por komandat 646 -> 633 (vetëm -2%).
+   Edhe brenda BRKGA: 594–600 komanda (më keq se 587).
+   Përfundim: komandat varen nga rrugët mbi sipërfaqen e strukturës, jo nga distanca.
+2. Ndërtim -> tunel direkt (pa kërkimin lokal të hybrid-it), JWST:
+   4947 komanda, kurse me kërkimin lokal në mes 4808. Kërkimi lokal duhet.
+3. BRKGA + tunel për ISS: ndërtimet më të mira kanë tashmë 148/148, kështu që tuneli
+   s'ka çka të plotësojë. ISS mbetet 587.
+
+## BRKGA me --finish-tunnel (23.11 – 04.12)
+### Ideja
+Më parë BRKGA zgjidhte kandidatin më të mirë PARA plotësimit; kandidatët me pak më pak
+kube por shumë më pak komanda hidheshin poshtë. Tani çdo kandidat plotësohet me Tunnel LNS
+dhe krahasohen zgjidhjet e PLOTA.
+### Rezultati (JWST)
+python main.py brkga JWST --population 14 --generations 10 --workers 7 --time 2100
+  --polish-time 1500 --polish-top 21 --finish-tunnel 10
+JWST: 4933 -> 4525 komanda | -0.9765 -> -0.9784 (kandidati më i mirë nisi nga 618 kube).
+
+## Tunnel LNS v4 – rrëshqitja e vrimës (04.12)
+### Ideja
+Plotësimi i kubeve të fundit kushtonte ~46–48 komanda për kub: bllokuesi parkohej jashtë,
+kubi i ri vinte nga jashtë, bllokuesi kthehej. Ide e re (si loja me 15 pllaka): nëse kubi
+bllokues ka të njëjtin tip si vrima, ai rrëshqet direkt në vrimë (1–2 komanda) dhe vrima
+ngjitet një hap drejt sipërfaqes; përsëritet derisa vrima të arrihet nga jashtë.
+Tuneli provon planet me dhe pa rrëshqitje dhe zgjedh më të lirin.
+### Rezultatet
+JWST (nga hybrid, seed 1): 4939 -> 4852 komanda.
+Enterprise (nga brkga 1455/8712, --best-of 10 --seeds 3):
+  9521 -> 9332 komanda | -0.9863 -> -0.9866 | 1472/1472 | 242 s
+  Kostoja e plotësimit: ~48 -> ~36 komanda për kub.
+
+## Rregullime në main.py (04.12)
+- --seed: një ekzekutim me seed të caktuar (popullatë e re në BRKGA).
+- --seeds nuk e përsërit më seed 0 (ishte kohë e humbur).
+- Kur fiton zgjidhja e ruajtur, brkga.json nuk mbishkruhet më (më parë u humb
+  brkga.json i Enterprise 1455/8712; u rikthye me "Discard changes" në GitHub Desktop).
+
+## JWST – 4 seed me BRKGA + finish-tunnel (04–05.12)
+seed 11: 4572 | seed 23: 4380 (u ruajt) | seed 42: 4566 | seed 99: 4491 komanda
+JWST: -0.9784 -> -0.9791 | 643/643 | 4380 komanda.
+Seed-et japin 4380–4572: metoda është e qëndrueshme.
+Shënim: brezi 4 i seed 23 zgjati 12 orë sepse kompjuteri ra në gjumë
+(Sleep ishte 5 minuta; u ndryshua në Never).
+
+## Benchmark (05.12)
+python -m src.evaluation.benchmark --verify
+Të 18 zgjidhjet u verifikuan me UDP-në zyrtare të ESA-s: të gjitha OK.
+Figurat: results/benchmark.png (fitness), benchmark_kubet.png (% kube),
+benchmark_komandat.png (komanda); tabela: results/benchmark.md.
+
+## Gjendja përfundimtare dhe renditja në ESA (05.12)
+| Problemi   | Fitness | Kube      | Komanda | Zinxhiri                        | Vendi në ESA |
+|------------|---------|-----------|---------|---------------------------------|--------------|
+| ISS        | -0.9872 | 148/148   | 587     | BRKGA                           | 3 (1: -0.991) |
+| JWST       | -0.9791 | 643/643   | 4380    | BRKGA + kërkim lokal + tunel    | 3 (1: -0.982) |
+| Enterprise | -0.9866 | 1472/1472 | 9332    | BRKGA -> Tunnel LNS             | 1 (-0.986)    |
+Korrigjim i v2: tabela e ESA-s ka tani -0.986 në vendin e parë për Enterprise
+(dërguar në tetor 2026), jo -0.985; me -0.9866 jemi mbi të.
